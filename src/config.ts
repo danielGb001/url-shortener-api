@@ -6,6 +6,7 @@ const EnvSchema = z.object({
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace'])
     .default('info'),
+  DATABASE_URL: z.string().url(),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
