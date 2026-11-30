@@ -9,6 +9,8 @@
     "noImplicitOverride": true,
     "noEmitOnError": true,
     "esModuleInterop": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
     "types": ["node"]
   },
   "include": ["src"]
