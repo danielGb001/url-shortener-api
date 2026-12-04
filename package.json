@@ -12,7 +12,8 @@
     "migration:run": "tsx --env-file-if-exists=.env ./node_modules/typeorm/cli.js migration:run -d src/database/data-source.ts",
     "migration:show": "tsx --env-file-if-exists=.env ./node_modules/typeorm/cli.js migration:show -d src/database/data-source.ts",
     "try:user": "tsx --env-file-if-exists=.env src/scripts/try-user.ts",
-    "try:race": "tsx --env-file-if-exists=.env src/scripts/race.ts"
+    "try:race": "tsx --env-file-if-exists=.env src/scripts/race.ts",
+    "try:retry": "tsx --env-file-if-exists=.env src/scripts/try-retry.ts"
   },
   "keywords": [],
   "author": "",
