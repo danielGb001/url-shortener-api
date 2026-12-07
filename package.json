@@ -16,7 +16,8 @@
     "try:retry": "tsx --env-file-if-exists=.env src/scripts/try-retry.ts",
     "try:hash": "tsx --env-file-if-exists=.env src/scripts/try-hash.ts",
     "try:lag": "tsx --env-file-if-exists=.env src/scripts/try-lag.ts",
-    "try:hasher": "tsx --env-file-if-exists=.env src/scripts/try-hasher.ts"
+    "try:hasher": "tsx --env-file-if-exists=.env src/scripts/try-hasher.ts",
+    "try:register": "tsx --env-file-if-exists=.env src/scripts/try-register.ts"
   },
   "keywords": [],
   "author": "",
