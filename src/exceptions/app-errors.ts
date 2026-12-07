@@ -24,3 +24,9 @@ export class CodeGenerationError extends AppError {
     );
   }
 }
+
+export class EmailTakenError extends AppError {
+  constructor() {
+    super('An account with this email already exists', 409, 'EMAIL_TAKEN');
+  }
+}
