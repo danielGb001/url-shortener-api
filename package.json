@@ -19,7 +19,8 @@
     "try:hasher": "tsx --env-file-if-exists=.env src/scripts/try-hasher.ts",
     "try:register": "tsx --env-file-if-exists=.env src/scripts/try-register.ts",
     "try:jwt": "tsx src/scripts/try-jwt.ts",
-    "try:token": "tsx --env-file-if-exists=.env src/scripts/try-token.ts"
+    "try:token": "tsx --env-file-if-exists=.env src/scripts/try-token.ts",
+    "try:refresh": "tsx --env-file-if-exists=.env src/scripts/try-refresh.ts"
   },
   "keywords": [],
   "author": "",

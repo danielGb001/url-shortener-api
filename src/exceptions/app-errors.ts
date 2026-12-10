@@ -30,3 +30,9 @@ export class EmailTakenError extends AppError {
     super('An account with this email already exists', 409, 'EMAIL_TAKEN');
   }
 }
+
+export class InvalidRefreshTokenError extends AppError {
+  constructor() {
+    super('Invalid or expired refresh token', 401, 'INVALID_REFRESH_TOKEN');
+  }
+}
