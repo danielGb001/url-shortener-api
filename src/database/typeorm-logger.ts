@@ -14,7 +14,9 @@ export class SafeTypeOrmLogger implements Logger {
     logger.warn({ query, timeMs: time }, 'slow database query');
   }
 
-  logSchemaBuild(): void {}
+  logSchemaBuild(message: string): void {
+    logger.info(message);
+  }
 
   logMigration(message: string): void {
     logger.info(message);
