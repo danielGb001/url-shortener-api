@@ -36,3 +36,9 @@ export class InvalidRefreshTokenError extends AppError {
     super('Invalid or expired refresh token', 401, 'INVALID_REFRESH_TOKEN');
   }
 }
+
+export class InvalidCredentialsError extends AppError {
+  constructor() {
+    super('Invalid email or password', 401, 'INVALID_CREDENTIALS');
+  }
+}
