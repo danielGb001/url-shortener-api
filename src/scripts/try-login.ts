@@ -68,10 +68,10 @@ async function main(): Promise<void> {
       if (!(await hasher.verify(user.passwordHash, p))) throw new Error('invalid');
     };
 
-    console.log('\naverage over 8 tries:');
-    console.log('  service, known email, wrong password :', await avgMs(8, () => service.login(wrong)), 'ms');
-    console.log('  service, UNKNOWN email               :', await avgMs(8, () => service.login(unknown)), 'ms');
-    console.log('  naive,   UNKNOWN email (returns early):', await avgMs(8, () => naive(unknown.email, unknown.password)), 'ms');
+    console.log('\naverage over 40 tries:');
+    console.log('  service, known email, wrong password :', await avgMs(40, () => service.login(wrong)), 'ms');
+    console.log('  service, UNKNOWN email               :', await avgMs(40, () => service.login(unknown)), 'ms');
+    console.log('  naive,   UNKNOWN email (returns early):', await avgMs(40, () => naive(unknown.email, unknown.password)), 'ms');
   } finally {
     await users.delete({ email });
     await dataSource.destroy();
