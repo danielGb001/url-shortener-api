@@ -1,5 +1,9 @@
 import { Repository } from 'typeorm';
-import { EmailTakenError, InvalidCredentialsError } from '../../exceptions/app-errors';
+import {
+  EmailTakenError,
+  InvalidCredentialsError,
+  InvalidRefreshTokenError,
+} from '../../exceptions/app-errors';
 import { isUniqueViolationOn } from '../../utils/pg-error';
 import { User, UserRole } from '../users/user.entity';
 import { LoginInput, RegisterInput } from './auth.schemas';
@@ -71,6 +75,19 @@ export class AuthService {
     return {
       accessToken,
       refreshToken: refresh.token,
+      expiresIn: this.accessTtlSeconds,
+      user: toPublicUser(user),
+    };
+  }
+
+  async refresh(presentedToken: string): Promise<AuthTokens> {
+    const rotated = await this.refreshTokens.rotate(presentedToken);
+    const user = await this.users.findOneBy({ id: rotated.userId });
+    if (!user) throw new InvalidRefreshTokenError();
+
+    return {
+      accessToken: this.tokens.signAccessToken({ sub: user.id, role: user.role }),
+      refreshToken: rotated.token,
       expiresIn: this.accessTtlSeconds,
       user: toPublicUser(user),
     };
