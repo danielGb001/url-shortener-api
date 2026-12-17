@@ -5,6 +5,9 @@ import { AuthService } from './modules/auth/auth.service';
 import { Argon2PasswordHasher } from './modules/auth/password-hasher';
 import { RefreshTokenService } from './modules/auth/refresh-token.service';
 import { TokenService } from './modules/auth/token.service';
+import { generateShortCode } from './modules/urls/short-code';
+import { Url } from './modules/urls/url.entity';
+import { UrlsService } from './modules/urls/urls.service';
 import { User } from './modules/users/user.entity';
 
 // The composition root: the one place where real dependencies are wired together.
@@ -23,5 +26,11 @@ export function buildContainer(dataSource: DataSource): AppDependencies {
     refreshTokens,
     config.ACCESS_TOKEN_TTL_SECONDS,
   );
-  return { authService, tokenService };
+  // The public base URL becomes a config setting in the deployment stage.
+  const urlsService = new UrlsService(
+    dataSource.getRepository(Url),
+    () => generateShortCode(),
+    `http://localhost:${config.PORT}`,
+  );
+  return { authService, tokenService, urlsService };
 }

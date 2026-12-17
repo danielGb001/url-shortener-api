@@ -54,3 +54,9 @@ export class ForbiddenError extends AppError {
     super('You do not have permission to do this', 403, 'FORBIDDEN');
   }
 }
+
+export class UrlNotFoundError extends AppError {
+  constructor() {
+    super('Link not found', 404, 'URL_NOT_FOUND');
+  }
+}

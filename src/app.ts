@@ -7,10 +7,13 @@ import { errorHandler, notFoundHandler } from './middlewares/error-handler';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { AuthService } from './modules/auth/auth.service';
 import { TokenService } from './modules/auth/token.service';
+import { createUrlsRouter } from './modules/urls/urls.routes';
+import { UrlsService } from './modules/urls/urls.service';
 
 export interface AppDependencies {
   authService: AuthService;
   tokenService: TokenService;
+  urlsService: UrlsService;
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -37,6 +40,7 @@ export function createApp(deps: AppDependencies): Express {
   });
 
   app.use('/api/v1/auth', createAuthRouter(deps.authService, requireAuth));
+  app.use('/api/v1/urls', createUrlsRouter(deps.urlsService, requireAuth));
 
   // Temporary route for the 401 vs 403 experiment. We remove it later.
   app.get('/api/v1/admin/ping', requireAuth, requireRole('admin'), (_req, res) => {
