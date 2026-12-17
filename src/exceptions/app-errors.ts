@@ -60,3 +60,9 @@ export class UrlNotFoundError extends AppError {
     super('Link not found', 404, 'URL_NOT_FOUND');
   }
 }
+
+export class UrlGoneError extends AppError {
+  constructor() {
+    super('This link has expired or was deactivated', 410, 'URL_GONE');
+  }
+}

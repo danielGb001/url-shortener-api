@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 import express, { Express } from 'express';
 import pinoHttp from 'pino-http';
 import { logger } from './logger';
-import { authenticate, requireRole } from './middlewares/authenticate';
+import { authenticate } from './middlewares/authenticate';
 import { errorHandler, notFoundHandler } from './middlewares/error-handler';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { AuthService } from './modules/auth/auth.service';
 import { TokenService } from './modules/auth/token.service';
+import { createRedirectRouter } from './modules/urls/redirect.routes';
+import { RedirectService } from './modules/urls/redirect.service';
 import { createUrlsRouter } from './modules/urls/urls.routes';
 import { UrlsService } from './modules/urls/urls.service';
 
@@ -14,6 +16,7 @@ export interface AppDependencies {
   authService: AuthService;
   tokenService: TokenService;
   urlsService: UrlsService;
+  redirectService: RedirectService;
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -42,10 +45,8 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api/v1/auth', createAuthRouter(deps.authService, requireAuth));
   app.use('/api/v1/urls', createUrlsRouter(deps.urlsService, requireAuth));
 
-  // Temporary route for the 401 vs 403 experiment. We remove it later.
-  app.get('/api/v1/admin/ping', requireAuth, requireRole('admin'), (_req, res) => {
-    res.json({ success: true, data: { message: 'pong, admin' } });
-  });
+  // Order matters (first match wins): the catch-all-looking /:shortCode goes after every fixed route.
+  app.use(createRedirectRouter(deps.redirectService));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
