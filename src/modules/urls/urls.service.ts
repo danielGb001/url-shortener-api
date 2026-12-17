@@ -1,4 +1,4 @@
-import { Repository } from 'typeorm';
+import { Repository, SelectQueryBuilder } from 'typeorm';
 import { AliasTakenError, UrlNotFoundError } from '../../exceptions/app-errors';
 import { isUniqueViolationOn } from '../../utils/pg-error';
 import { createUrl } from './create-url';
@@ -18,12 +18,16 @@ export interface LinkDto {
   updatedAt: Date;
 }
 
+export type PageMeta =
+  | { page: number; limit: number; total: number; totalPages: number }
+  | { limit: number; hasMore: boolean; nextCursor: string | null };
+
 export interface LinkPage {
   items: LinkDto[];
-  meta: { page: number; limit: number; total: number; totalPages: number };
+  meta: PageMeta;
 }
 
-// Only these columns can be sorted on. Never put user input into ORDER BY.
+// Only these columns can be sorted on in offset mode. Never put user input into ORDER BY.
 const SORT_COLUMNS = {
   createdAt: 'url.createdAt',
   clickCount: 'url.clickCount',
@@ -31,6 +35,9 @@ const SORT_COLUMNS = {
 } as const;
 
 const escapeLike = (value: string): string => value.replace(/[\\%_]/g, '\\$&');
+
+const encodeCursor = (timestampText: string, id: string): string =>
+  Buffer.from(JSON.stringify({ t: timestampText, i: id })).toString('base64url');
 
 export class UrlsService {
   constructor(
@@ -76,7 +83,8 @@ export class UrlsService {
     return this.toDto(url);
   }
 
-  async list(userId: string, query: ListLinksQuery): Promise<LinkPage> {
+  // Owner scope + status filter + search: shared by both pagination modes.
+  private filtered(userId: string, query: ListLinksQuery): SelectQueryBuilder<Url> {
     const now = new Date();
     const qb = this.repo.createQueryBuilder('url').where('url.userId = :userId', { userId });
 
@@ -96,8 +104,17 @@ export class UrlsService {
         q: `%${escapeLike(query.q)}%`,
       });
     }
+    return qb;
+  }
 
-    const [rows, total] = await qb
+  async list(userId: string, query: ListLinksQuery): Promise<LinkPage> {
+    return query.cursor || query.paginate === 'cursor'
+      ? this.listByCursor(userId, query)
+      : this.listByOffset(userId, query);
+  }
+
+  private async listByOffset(userId: string, query: ListLinksQuery): Promise<LinkPage> {
+    const [rows, total] = await this.filtered(userId, query)
       .orderBy(SORT_COLUMNS[query.sortBy], query.order === 'asc' ? 'ASC' : 'DESC', 'NULLS LAST')
       .addOrderBy('url.id', 'ASC')
       .skip((query.page - 1) * query.limit)
@@ -112,6 +129,45 @@ export class UrlsService {
         total,
         totalPages: Math.max(1, Math.ceil(total / query.limit)),
       },
+    };
+  }
+
+  // Keyset pagination: "the rows after this one", found through the index, never by skipping rows.
+  private async listByCursor(userId: string, query: ListLinksQuery): Promise<LinkPage> {
+    const direction = query.order === 'asc' ? 'ASC' : 'DESC';
+    const comparison = query.order === 'asc' ? '>' : '<';
+    const qb = this.filtered(userId, query);
+
+    if (query.cursor) {
+      // Row comparison (created_at, id): the id breaks ties between equal timestamps.
+      // The timestamp comes back as text with full microsecond precision, in UTC.
+      qb.andWhere(
+        `(url.createdAt, url.id) ${comparison} (CAST(:cursorTs AS timestamptz), CAST(:cursorId AS uuid))`,
+        { cursorTs: `${query.cursor.t}+00`, cursorId: query.cursor.i },
+      );
+    }
+
+    const { entities, raw } = await qb
+      // A JS Date keeps only milliseconds, so also ask Postgres for the exact timestamp as text.
+      .addSelect(`(url.createdAt AT TIME ZONE 'UTC')::text`, 'created_at_us')
+      .orderBy('url.createdAt', direction)
+      .addOrderBy('url.id', direction)
+      .limit(query.limit + 1) // one extra row tells us whether another page exists
+      .getRawAndEntities();
+
+    const hasMore = entities.length > query.limit;
+    const items = entities.slice(0, query.limit);
+    const last = items[items.length - 1];
+
+    let nextCursor: string | null = null;
+    if (hasMore && last) {
+      const exact = (raw[items.length - 1] as { created_at_us: string }).created_at_us;
+      nextCursor = encodeCursor(exact, last.id);
+    }
+
+    return {
+      items: items.map((row) => this.toDto(row)),
+      meta: { limit: query.limit, hasMore, nextCursor },
     };
   }
 
