@@ -2,6 +2,7 @@ import { Repository, SelectQueryBuilder } from 'typeorm';
 import { AliasTakenError, UrlNotFoundError } from '../../exceptions/app-errors';
 import { isUniqueViolationOn } from '../../utils/pg-error';
 import { createUrl } from './create-url';
+import { LinkCache } from './link-cache';
 import { Url } from './url.entity';
 import { CreateLinkBody, ListLinksQuery, UpdateLinkBody } from './urls.schemas';
 
@@ -44,6 +45,7 @@ export class UrlsService {
     private readonly repo: Repository<Url>,
     private readonly generateCode: () => string,
     private readonly publicBaseUrl: string,
+    private readonly cache: LinkCache,
   ) {}
 
   private toDto(url: Url): LinkDto {
@@ -80,6 +82,8 @@ export class UrlsService {
       },
       this.generateCode,
     );
+    // A "missing" answer may be cached for this code: forget it, the code exists now.
+    await this.cache.invalidate(url.shortCode);
     return this.toDto(url);
   }
 
@@ -177,6 +181,7 @@ export class UrlsService {
 
   async update(userId: string, id: string, input: UpdateLinkBody): Promise<LinkDto> {
     const url = await this.findOwned(userId, id);
+    const previousCode = url.shortCode;
 
     if (input.originalUrl !== undefined) url.originalUrl = input.originalUrl;
     if (input.customAlias !== undefined) {
@@ -186,18 +191,26 @@ export class UrlsService {
     if (input.expiresAt !== undefined) url.expiresAt = input.expiresAt;
     if (input.isActive !== undefined) url.isActive = input.isActive;
 
+    let saved: Url;
     try {
-      return this.toDto(await this.repo.save(url));
+      saved = await this.repo.save(url);
     } catch (error) {
       if (isUniqueViolationOn(error, 'short_code')) {
         throw new AliasTakenError(input.customAlias ?? url.shortCode);
       }
       throw error;
     }
+
+    // Invalidate AFTER the database change is saved, for the old code and, if renamed, the new one.
+    await this.cache.invalidate(previousCode);
+    if (saved.shortCode !== previousCode) await this.cache.invalidate(saved.shortCode);
+    return this.toDto(saved);
   }
 
   async remove(userId: string, id: string): Promise<void> {
+    const url = await this.findOwned(userId, id);
     const result = await this.repo.delete({ id, userId });
     if (!result.affected) throw new UrlNotFoundError();
+    await this.cache.invalidate(url.shortCode);
   }
 }

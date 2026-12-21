@@ -1,10 +1,13 @@
 import { DataSource } from 'typeorm';
 import { AppDependencies } from './app';
+import { RedisCacheStore, createRedisClient } from './cache/redis';
 import { config } from './config';
+import { logger } from './logger';
 import { AuthService } from './modules/auth/auth.service';
 import { Argon2PasswordHasher } from './modules/auth/password-hasher';
 import { RefreshTokenService } from './modules/auth/refresh-token.service';
 import { TokenService } from './modules/auth/token.service';
+import { LinkCache } from './modules/urls/link-cache';
 import { RedirectService } from './modules/urls/redirect.service';
 import { generateShortCode } from './modules/urls/short-code';
 import { Url } from './modules/urls/url.entity';
@@ -27,9 +30,22 @@ export function buildContainer(dataSource: DataSource): AppDependencies {
     refreshTokens,
     config.ACCESS_TOKEN_TTL_SECONDS,
   );
+
+  // Redis: connect in the background. The app starts and works even if Redis is down.
+  const redis = createRedisClient(config.REDIS_URL);
+  redis.connect().catch((error: unknown) => {
+    logger.warn({ reason: error instanceof Error ? error.message : 'unknown' }, 'redis connect failed');
+  });
+  const linkCache = new LinkCache(new RedisCacheStore(redis));
+
   const urlRepo = dataSource.getRepository(Url);
   // The public base URL becomes a config setting in the deployment stage.
-  const urlsService = new UrlsService(urlRepo, () => generateShortCode(), `http://localhost:${config.PORT}`);
-  const redirectService = new RedirectService(urlRepo);
+  const urlsService = new UrlsService(
+    urlRepo,
+    () => generateShortCode(),
+    `http://localhost:${config.PORT}`,
+    linkCache,
+  );
+  const redirectService = new RedirectService(urlRepo, linkCache);
   return { authService, tokenService, urlsService, redirectService };
 }
