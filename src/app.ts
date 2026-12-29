@@ -4,6 +4,8 @@ import pinoHttp from 'pino-http';
 import { logger } from './logger';
 import { authenticate } from './middlewares/authenticate';
 import { errorHandler, notFoundHandler } from './middlewares/error-handler';
+import { createAnalyticsRouter } from './modules/analytics/analytics.routes';
+import { AnalyticsService } from './modules/analytics/analytics.service';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { AuthService } from './modules/auth/auth.service';
 import { TokenService } from './modules/auth/token.service';
@@ -17,6 +19,7 @@ export interface AppDependencies {
   tokenService: TokenService;
   urlsService: UrlsService;
   redirectService: RedirectService;
+  analyticsService: AnalyticsService;
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -43,6 +46,7 @@ export function createApp(deps: AppDependencies): Express {
   });
 
   app.use('/api/v1/auth', createAuthRouter(deps.authService, requireAuth));
+  app.use('/api/v1/urls', createAnalyticsRouter(deps.analyticsService, requireAuth));
   app.use('/api/v1/urls', createUrlsRouter(deps.urlsService, requireAuth));
 
   // Order matters (first match wins): the catch-all-looking /:shortCode goes after every fixed route.

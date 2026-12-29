@@ -3,6 +3,9 @@ import { AppDependencies } from './app';
 import { RedisCacheStore, createRedisClient } from './cache/redis';
 import { config } from './config';
 import { logger } from './logger';
+import { AnalyticsService } from './modules/analytics/analytics.service';
+import { ClickWorker } from './modules/analytics/click-worker';
+import { RedisClickStream } from './modules/analytics/click-stream';
 import { AuthService } from './modules/auth/auth.service';
 import { Argon2PasswordHasher } from './modules/auth/password-hasher';
 import { RefreshTokenService } from './modules/auth/refresh-token.service';
@@ -46,6 +49,11 @@ export function buildContainer(dataSource: DataSource): AppDependencies {
     `http://localhost:${config.PORT}`,
     linkCache,
   );
-  const redirectService = new RedirectService(urlRepo, linkCache);
-  return { authService, tokenService, urlsService, redirectService };
+  const redirectService = new RedirectService(urlRepo, linkCache, new RedisClickStream(redis));
+  const analyticsService = new AnalyticsService(urlRepo, dataSource);
+
+  // The batch worker runs inside this process (modular monolith). Stage 18 adds a clean shutdown for it.
+  new ClickWorker(redis, dataSource).start();
+
+  return { authService, tokenService, urlsService, redirectService, analyticsService };
 }
