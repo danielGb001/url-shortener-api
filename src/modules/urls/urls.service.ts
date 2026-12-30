@@ -1,7 +1,8 @@
 import { Repository, SelectQueryBuilder } from 'typeorm';
-import { AliasTakenError, UrlNotFoundError } from '../../exceptions/app-errors';
+import { AliasTakenError, QuotaExceededError, UrlNotFoundError } from '../../exceptions/app-errors';
 import { isUniqueViolationOn } from '../../utils/pg-error';
 import { createUrl } from './create-url';
+import { assertPublicDestination } from './destination-check';
 import { LinkCache } from './link-cache';
 import { Url } from './url.entity';
 import { CreateLinkBody, ListLinksQuery, UpdateLinkBody } from './urls.schemas';
@@ -46,6 +47,7 @@ export class UrlsService {
     private readonly generateCode: () => string,
     private readonly publicBaseUrl: string,
     private readonly cache: LinkCache,
+    private readonly linkQuota: number,
   ) {}
 
   private toDto(url: Url): LinkDto {
@@ -72,16 +74,31 @@ export class UrlsService {
   }
 
   async create(userId: string, input: CreateLinkBody): Promise<LinkDto> {
-    const url = await createUrl(
-      this.repo,
-      {
-        userId,
-        originalUrl: input.originalUrl,
-        customAlias: input.customAlias,
-        expiresAt: input.expiresAt,
-      },
-      this.generateCode,
-    );
+    await assertPublicDestination(input.originalUrl); // network call: do it before taking any lock
+
+    const url = await this.repo.manager.transaction(async (manager) => {
+      // One create at a time PER USER, so "count, then insert" cannot be raced. Released at commit.
+      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [userId]);
+      const repo = manager.getRepository(Url);
+      if ((await repo.countBy({ userId })) >= this.linkQuota) throw new QuotaExceededError(this.linkQuota);
+
+      // Each save gets a savepoint: a duplicate code undoes only that attempt, not the whole transaction.
+      const withSavepoints = {
+        create: (data: Partial<Url>) => repo.create(data),
+        save: (link: Url) => manager.transaction((inner) => inner.save(link)),
+      } as unknown as Repository<Url>;
+
+      return createUrl(
+        withSavepoints,
+        {
+          userId,
+          originalUrl: input.originalUrl,
+          customAlias: input.customAlias,
+          expiresAt: input.expiresAt,
+        },
+        this.generateCode,
+      );
+    });
     // A "missing" answer may be cached for this code: forget it, the code exists now.
     await this.cache.invalidate(url.shortCode);
     return this.toDto(url);
@@ -183,6 +200,7 @@ export class UrlsService {
     const url = await this.findOwned(userId, id);
     const previousCode = url.shortCode;
 
+    if (input.originalUrl !== undefined) await assertPublicDestination(input.originalUrl);
     if (input.originalUrl !== undefined) url.originalUrl = input.originalUrl;
     if (input.customAlias !== undefined) {
       url.shortCode = input.customAlias;

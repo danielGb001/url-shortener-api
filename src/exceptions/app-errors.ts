@@ -66,3 +66,21 @@ export class UrlGoneError extends AppError {
     super('This link has expired or was deactivated', 410, 'URL_GONE');
   }
 }
+
+export class RateLimitedError extends AppError {
+  constructor() {
+    super('Too many requests, try again later', 429, 'RATE_LIMITED');
+  }
+}
+
+export class QuotaExceededError extends AppError {
+  constructor(quota: number) {
+    super(`You have reached the limit of ${quota} links`, 403, 'QUOTA_EXCEEDED');
+  }
+}
+
+export class DestinationNotAllowedError extends AppError {
+  constructor() {
+    super('The destination must resolve to a public address', 422, 'DESTINATION_NOT_ALLOWED');
+  }
+}

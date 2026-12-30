@@ -3,6 +3,7 @@ import { AppDependencies } from './app';
 import { RedisCacheStore, createRedisClient } from './cache/redis';
 import { config } from './config';
 import { logger } from './logger';
+import { createRateLimiter } from './middlewares/rate-limit';
 import { AnalyticsService } from './modules/analytics/analytics.service';
 import { ClickWorker } from './modules/analytics/click-worker';
 import { RedisClickStream } from './modules/analytics/click-stream';
@@ -48,6 +49,7 @@ export function buildContainer(dataSource: DataSource): AppDependencies {
     () => generateShortCode(),
     `http://localhost:${config.PORT}`,
     linkCache,
+    config.LINK_QUOTA,
   );
   const redirectService = new RedirectService(urlRepo, linkCache, new RedisClickStream(redis));
   const analyticsService = new AnalyticsService(urlRepo, dataSource);
@@ -55,5 +57,5 @@ export function buildContainer(dataSource: DataSource): AppDependencies {
   // The batch worker runs inside this process (modular monolith). Stage 18 adds a clean shutdown for it.
   new ClickWorker(redis, dataSource).start();
 
-  return { authService, tokenService, urlsService, redirectService, analyticsService };
+  return { authService, tokenService, urlsService, redirectService, analyticsService, rateLimit: createRateLimiter(redis) };
 }
